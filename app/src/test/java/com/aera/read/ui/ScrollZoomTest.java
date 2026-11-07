@@ -157,7 +157,7 @@ public class ScrollZoomTest {
     }
 
     @Test
-    public void singleTapResetsScrollViewportZoomWithoutTurningPage() throws Exception {
+    public void singleTapDoesNotResetScrollViewportZoom() throws Exception {
         Book book = installEpubWithShortContents("Tap Reset Book");
         try (ActivityScenario<ReaderActivity> scenario = open(book)) {
             ReaderActivity activity = TestSupport.currentActivity(scenario);
@@ -172,13 +172,15 @@ public class ScrollZoomTest {
             assertTrue(scrollList.isZoomed());
             int pageBeforeTap = activity.getCurrentPage();
 
-            // Tap inside the left page-turn zone — must reset zoom instead of turning page.
+            // Tap inside the left edge — must NOT reset the zoom (tap-to-unzoom removed)
+            // and, with tap-to-turn off, simply toggles the chrome.
             scenario.onActivity(a -> tapActivity(a, 80f, 700f));
             TestSupport.idle();
 
-            assertFalse("single tap resets scroll zoom cleanly", scrollList.isZoomed());
-            assertEquals(1f, scrollList.zoomScale(), 0.001f);
-            assertEquals("tap-to-unzoom must not turn the page",
+            assertTrue("single tap keeps the scroll zoom (tap-to-unzoom removed)",
+                    scrollList.isZoomed());
+            assertTrue("and the zoom level is preserved", scrollList.zoomScale() > 1.01f);
+            assertEquals("tap must not turn the page",
                     pageBeforeTap, activity.getCurrentPage());
         }
     }
@@ -217,7 +219,7 @@ public class ScrollZoomTest {
     }
 
     @Test
-    public void epubPagesModePinchZoomsWholeContentsPageAndTapResets() throws Exception {
+    public void epubPagesModePinchZoomsWholeContentsPageAndTapKeepsZoom() throws Exception {
         ReaderPrefs prefs = new ReaderPrefs(app);
         prefs.viewMode = "pages";
         prefs.save();
@@ -238,7 +240,8 @@ public class ScrollZoomTest {
 
             scenario.onActivity(a -> tapActivity(a, 100f, 700f));
             TestSupport.idle();
-            assertFalse("single tap resets Pages mode zoom", pv.isZoomed());
+            assertTrue("single tap keeps the Pages mode zoom (tap-to-unzoom removed)",
+                    pv.isZoomed());
         }
     }
 

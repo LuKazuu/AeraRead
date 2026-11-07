@@ -234,7 +234,7 @@ public class PageTurnTest {
     }
 
     @Test
-    public void aZoomedPageDoesNotTurnWhenTapped() throws Exception {
+    public void aTapWhileZoomedDoesNotResetZoom() throws Exception {
         Book book = TestSupport.install(app, "meditations.epub");
         ActivityScenario<ReaderActivity>[] ref = new ActivityScenario[1];
         try {
@@ -249,8 +249,11 @@ public class PageTurnTest {
             TestSupport.idle();
             assertTrue("the page really is magnified", pageView.isZoomed());
 
-            tap(activity, 780);
-            assertEquals("a tap while zoomed resets zoom instead of turning", page,
+            // Tap in the centre (toggles chrome) — must NOT reset the zoom.
+            tap(activity, 411);
+            assertTrue("a tap while zoomed keeps the zoom (tap-to-unzoom removed)",
+                    pageView.isZoomed());
+            assertEquals("and it does not turn the page", page,
                     activity.getCurrentPage());
         } finally {
             ref[0].close();

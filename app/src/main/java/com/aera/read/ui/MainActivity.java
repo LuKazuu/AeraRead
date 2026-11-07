@@ -36,6 +36,8 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
     private RecyclerView grid;
     private LibraryAdapter adapter;
     private View emptyState;
+    private View btnScan;
+    private View btnFolders;
     private ActivityResultLauncher<Uri> folderPicker;
     private final ExecutorService bg = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "aera-scan");
@@ -60,6 +62,8 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         View headerBar = findViewById(R.id.header_bar);
         grid = findViewById(R.id.grid);
         emptyState = findViewById(R.id.empty_state);
+        btnScan = findViewById(R.id.btn_scan);
+        btnFolders = findViewById(R.id.btn_folders);
         setupInsets(root, headerBar);
 
         adapter = new LibraryAdapter(this);
@@ -72,8 +76,9 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
         View.OnClickListener addFolder = v -> pickFolder();
         findViewById(R.id.empty_add).setOnClickListener(addFolder);
-        findViewById(R.id.btn_scan).setOnClickListener(v -> scan(true));
-        findViewById(R.id.btn_folders).setOnClickListener(v -> manageFolders());
+        btnScan.setOnClickListener(v -> scan(true));
+        btnFolders.setOnClickListener(v -> manageFolders());
+        updateHeader();
 
         folderPicker = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),
                 this::onFolderPicked);
@@ -117,6 +122,16 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         boolean empty = books.isEmpty();
         grid.setVisibility(empty ? View.GONE : View.VISIBLE);
         emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        updateHeader();
+    }
+
+    // The folder & refresh actions have nothing to act on until a folder grant
+    // exists, so hide them on a brand-new library and reveal them once one is
+    // added. The empty state's own add button is the only way in from a clean start.
+    private void updateHeader() {
+        int vis = Library.folders(this).isEmpty() ? View.GONE : View.VISIBLE;
+        btnScan.setVisibility(vis);
+        btnFolders.setVisibility(vis);
     }
 
     void pickFolder() {
@@ -127,7 +142,7 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         pickFolder();
     }
 
-    private void onFolderPicked(Uri treeUri) {
+    void onFolderPicked(Uri treeUri) {
         if (treeUri == null) return;
         try {
             getContentResolver().takePersistableUriPermission(treeUri,
@@ -135,6 +150,7 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         } catch (Exception ignored) {
         }
         Library.addFolder(this, treeUri.toString());
+        updateHeader();
         scan(false);
     }
 

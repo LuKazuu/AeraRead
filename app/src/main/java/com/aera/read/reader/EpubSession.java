@@ -60,6 +60,8 @@ public class EpubSession implements ReadingSession {
     private int cachedLine;
     private int frameW;
     private int frameH;
+    /** Pagination/padding mode captured at the last layout; drives scroll-vs-pages behaviour. */
+    private boolean scrollLayout;
 
     private final int padH;
     private final int padTop;
@@ -108,15 +110,35 @@ public class EpubSession implements ReadingSession {
         theme = t;
         frameW = frameWidth;
         frameH = frameHeight;
+        scrollLayout = p.isScroll() && supportsViewMode();
         TextStyles styles = TextStyles.create(ctx, p);
         cacheStyle(p);
         int w = Math.max(80, frameWidth - 2 * padH);
-        int h = contentHeight(frameHeight);
+        int h = pageHeight(frameHeight);
         pages = EpubPaginator.paginate(epub, styles, w, h);
     }
 
     private int contentHeight(int frameHeight) {
         return Math.max(80, frameHeight - padTop - padBottom);
+    }
+
+    /**
+     * Page height used for pagination. Scroll mode lays content out edge-to-edge across the
+     * whole frame (no per-page framing padding) so consecutive pages flow together; pages mode
+     * reserves padTop/padBottom as a frame around each discrete page.
+     */
+    private int pageHeight(int frameHeight) {
+        return scrollLayout ? Math.max(80, frameHeight) : contentHeight(frameHeight);
+    }
+
+    /**
+     * Converts a 0..1 reading fraction into a content-area y. Scroll mode starts content at 0
+     * (full-height items), pages mode starts at padTop (padded content area).
+     */
+    private float contentY(float fraction, int frameHeight) {
+        float y = fraction * frameHeight;
+        if (!scrollLayout) y -= padTop;
+        return Math.max(0f, y);
     }
 
     private void cacheStyle(ReaderPrefs p) {
@@ -126,7 +148,8 @@ public class EpubSession implements ReadingSession {
     }
 
     private String layoutKey(ReaderPrefs p, int width, int height) {
-        return width + "x" + height + "-" + p.font + "-" + p.sizeSp + "-" + p.linePct;
+        return width + "x" + height + "-" + p.font + "-" + p.sizeSp + "-" + p.linePct
+                + "-" + (scrollLayout ? "scroll" : "pages");
     }
 
     @Override
@@ -195,7 +218,9 @@ public class EpubSession implements ReadingSession {
     @Override
     public View createItemView(ViewGroup parent, boolean scrollMode) {
         PageView view = new PageView(parent.getContext(), scrollMode);
-        view.setPadding(padH, padTop, padH, padBottom);
+        // Scroll mode stacks pages edge-to-edge: no per-page top/bottom framing, so consecutive
+        // pages flow together with no double padding at each break. Pages mode keeps the frame.
+        view.setPadding(padH, scrollMode ? 0 : padTop, padH, scrollMode ? 0 : padBottom);
         return view;
     }
 
@@ -214,7 +239,10 @@ public class EpubSession implements ReadingSession {
 
     @Override
     public boolean needsRelayout(ReaderPrefs p) {
-        return !p.font.equals(cachedFont) || p.sizeSp != cachedSize || p.linePct != cachedLine;
+        // Scroll mode paginates at the full frame height (no framing padding), pages mode at the
+        // padded content height, so switching modes must re-paginate to stay consistent.
+        return !p.font.equals(cachedFont) || p.sizeSp != cachedSize || p.linePct != cachedLine
+                || p.isScroll() != scrollLayout;
     }
 
     @Override
@@ -228,17 +256,17 @@ public class EpubSession implements ReadingSession {
         } else {
             PagedBook.Page old = pages.page(currentPage);
             chapter = old.chapter;
-            offset = pages.offsetAt(currentPage,
-                    Math.max(0, currentFraction * frameHeight - padTop));
+            offset = pages.offsetAt(currentPage, contentY(currentFraction, frameHeight));
         }
 
         frameW = frameWidth;
         frameH = frameHeight;
         prefs = p;
+        scrollLayout = p.isScroll() && supportsViewMode();
         TextStyles styles = TextStyles.create(ctx, p);
         cacheStyle(p);
         int w = Math.max(80, frameWidth - 2 * padH);
-        pages = EpubPaginator.paginate(epub, styles, w, contentHeight(frameHeight));
+        pages = EpubPaginator.paginate(epub, styles, w, pageHeight(frameHeight));
         // hold this spot for the next change, and never re-derive it from a moved page
         anchorChapter = chapter;
         anchorOffset = offset;
@@ -255,7 +283,7 @@ public class EpubSession implements ReadingSession {
         if (pages == null) return;
         PagedBook.Page p = pages.page(page);
         anchorChapter = p.chapter;
-        anchorOffset = pages.offsetAt(page, Math.max(0, fraction * frameHeight - padTop));
+        anchorOffset = pages.offsetAt(page, contentY(fraction, frameHeight));
         anchorPinned = true;
     }
 
@@ -289,7 +317,7 @@ public class EpubSession implements ReadingSession {
             offset = mappedOffset;
         }
         if (f > 0.001f) {
-            float y = Math.max(0, f * frameHeight - padTop);
+            float y = contentY(f, frameHeight);
             offset = pages.offsetAt(index, y);
             offset = Math.max(p.startOffset,
                     Math.min(offset, Math.max(p.startOffset, p.endOffset - 1)));

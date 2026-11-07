@@ -1095,7 +1095,6 @@ public class ReaderActivity extends AppCompatActivity {
         if (isInside(topBar, x, y) || isInside(bottomBar, x, y)) return;
         float width = contentFrame.getWidth();
         if (width <= 0) return;
-        if (resetVisibleZoom()) return;
         // v1.1.2: edge tap zones are opt-in (ReaderPrefs.tapToTurn, default off).
         // With the gesture disabled every content tap simply toggles the chrome,
         // identically in Pages and Scroll mode.
@@ -1113,24 +1112,6 @@ public class ReaderActivity extends AppCompatActivity {
         if (x < width * 0.30f) turnPage(rtl ? 1 : -1);
         else if (x > width * 0.70f) turnPage(rtl ? -1 : 1);
         else setChromeVisible(!chromeVisible);
-    }
-
-    private boolean resetVisibleZoom() {
-        if (scrollMode && scrollList instanceof ZoomablePage
-                && ((ZoomablePage) scrollList).isZoomed()) {
-            ((ZoomablePage) scrollList).resetZoom();
-            return true;
-        }
-        RecyclerView list = scrollMode ? scrollList : pagerList();
-        if (list == null) return false;
-        for (int i = 0; i < list.getChildCount(); i++) {
-            View item = list.getChildAt(i);
-            if (item instanceof ZoomablePage && ((ZoomablePage) item).isZoomed()) {
-                ((ZoomablePage) item).resetZoom();
-                return true;
-            }
-        }
-        return false;
     }
 
     private RecyclerView pagerList() {

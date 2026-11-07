@@ -82,17 +82,18 @@ public class MainActivityTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             MainActivity activity = TestSupport.currentActivity(scenario);
             assertTrue("no folders to begin with", com.aera.read.data.Library.folders(app).isEmpty());
+            assertEquals("no folder yet: refresh button stays hidden",
+                    View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals("no folder yet: folder button stays hidden",
+                    View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
 
             activity.findViewById(R.id.btn_scan).performClick();
             TestSupport.idle();
             assertNull("refresh must not launch the folder picker",
                     Shadows.shadowOf(activity).getNextStartedActivity());
 
-            // adding still opens it, through the folder sheet
-            activity.findViewById(R.id.btn_folders).performClick();
-            TestSupport.idle();
-            android.app.Dialog sheet = ShadowDialog.getLatestDialog();
-            sheet.findViewById(R.id.row_add_folder).performClick();
+            // adding still opens it, through the empty-state add button
+            activity.findViewById(R.id.empty_add).performClick();
             TestSupport.idle();
             assertNotNull("adding a folder still opens the picker",
                     Shadows.shadowOf(activity).getNextStartedActivity());
@@ -107,6 +108,51 @@ public class MainActivityTest {
             assertEquals(View.GONE, activity.findViewById(R.id.grid).getVisibility());
             assertNotNull("the empty state offers the add button",
                     activity.findViewById(R.id.empty_add));
+        }
+    }
+
+    @Test
+    public void headerFolderAndRefreshButtonsHiddenUntilAFolderExists() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            MainActivity activity = TestSupport.currentActivity(scenario);
+            assertTrue("no folders to begin with", Library.folders(app).isEmpty());
+            assertEquals("no folder yet: refresh button stays hidden",
+                    View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals("no folder yet: folder button stays hidden",
+                    View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
+            // the empty state's own add button is the only visible way in
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.empty_add).getVisibility());
+        }
+    }
+
+    @Test
+    public void headerFolderAndRefreshButtonsAppearOnceAFolderExists() throws Exception {
+        place("meditations.epub", "meditations.epub");
+        grantFolder();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            MainActivity activity = TestSupport.currentActivity(scenario);
+            TestSupport.waitUntil(() -> Library.books(app).size() == 1, 8000, "book scanned");
+            TestSupport.idle();
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_folders).getVisibility());
+        }
+    }
+
+    @Test
+    public void addingAFolderMidSessionRevealsTheHeaderButtons() throws Exception {
+        place("meditations.epub", "meditations.epub");
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            MainActivity activity = TestSupport.currentActivity(scenario);
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
+
+            // simulate a folder grant landing mid-session
+            activity.onFolderPicked(TestDocumentsProvider.treeUri());
+            TestSupport.idle();
+            assertEquals("once a folder exists the refresh button reappears",
+                    View.VISIBLE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_folders).getVisibility());
+            TestSupport.waitUntil(() -> Library.books(app).size() == 1, 8000, "book scanned");
         }
     }
 
@@ -298,6 +344,9 @@ public class MainActivityTest {
             assertTrue(Library.books(app).isEmpty());
             assertEquals(View.GONE, activity.findViewById(R.id.grid).getVisibility());
             assertEquals(View.VISIBLE, activity.findViewById(R.id.empty_state).getVisibility());
+            assertEquals("no folders left: refresh button hidden again",
+                    View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
         }
     }
 
@@ -353,6 +402,9 @@ public class MainActivityTest {
             assertTrue(Library.books(app).isEmpty());
             assertEquals(View.GONE, activity.findViewById(R.id.grid).getVisibility());
             assertEquals(View.VISIBLE, activity.findViewById(R.id.empty_state).getVisibility());
+            assertEquals("no folders left: refresh button hidden again",
+                    View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
         }
     }
 
@@ -364,6 +416,10 @@ public class MainActivityTest {
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             MainActivity activity = TestSupport.currentActivity(scenario);
+            // orphaned books but no folder grants: header actions stay hidden
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
+
             activity.findViewById(R.id.btn_scan).performClick();
             TestSupport.idle();
 
@@ -371,6 +427,8 @@ public class MainActivityTest {
                     Library.books(app).isEmpty());
             assertEquals(View.GONE, activity.findViewById(R.id.grid).getVisibility());
             assertEquals(View.VISIBLE, activity.findViewById(R.id.empty_state).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_scan).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.btn_folders).getVisibility());
         }
     }
 }

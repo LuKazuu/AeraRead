@@ -43,9 +43,9 @@ import org.robolectric.shadows.ShadowDialog;
  * 2. When enabled, a Scroll-mode edge tap advances exactly
  *    {@link ReaderActivity#TAP_SCROLL_FRACTION} (60%) of the viewport — deliberately
  *    shorter than the old 85% jump so 40% of the previous screen stays visible.
- * 3. Pages mode keeps L/R and R/L behaviour, RTL flips the zones, zoom-reset still wins,
- *    toolbar taps never navigate, and the preference persists across sessions and is
- *    toggled live from the Appearance sheet.
+ * 3. Pages mode keeps L/R and R/L behaviour, RTL flips the zones, toolbar taps never
+ *    navigate, and the preference persists across sessions and is toggled live from the
+ *    Appearance sheet.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(qualifiers = "w411dp-h891dp-xhdpi")
@@ -281,7 +281,7 @@ public class TapZonesSettingTest {
     // ------------------------------------------------------------------ precedence & chrome
 
     @Test
-    public void withSettingOnATapOnAMagnifiedPageResetsZoomInsteadOfTurning() throws Exception {
+    public void withSettingOnATapWhileZoomedDoesNotResetZoom() throws Exception {
         setPrefs("pages", "ltr", true);
         Book book = TestSupport.install(app, "meditations.epub");
         try (ActivityScenario<ReaderActivity> scenario = open(book)) {
@@ -295,8 +295,10 @@ public class TapZonesSettingTest {
             TestSupport.idle();
             assertTrue(page.isZoomed());
 
-            tap(activity, 0.92f, 0.5f);
-            assertFalse("zoom reset wins over the page-turn zone", page.isZoomed());
+            // Tap in the centre (toggles chrome) — must NOT reset the zoom.
+            tap(activity, 0.5f, 0.5f);
+            assertTrue("a tap while zoomed keeps the zoom (tap-to-unzoom removed)",
+                    page.isZoomed());
             assertEquals("and the page does not turn", before, activity.getCurrentPage());
         }
     }

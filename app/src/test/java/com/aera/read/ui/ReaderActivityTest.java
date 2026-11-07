@@ -563,7 +563,7 @@ public class ReaderActivityTest {
     }
 
     @Test
-    public void scrollModePinchZoomsAndATapFitsThePageAgain() throws Exception {
+    public void scrollModePinchZoomsAndATapKeepsTheZoom() throws Exception {
         ReaderPrefs prefs = new ReaderPrefs(app);
         prefs.viewMode = "scroll";
         prefs.save();
@@ -581,19 +581,17 @@ public class ReaderActivityTest {
             assertTrue("two fingers magnify the whole scroll viewport", list.isZoomed());
             assertFalse("individual page item is not isolated inside its own box", page.isZoomed());
             int before = activity.getCurrentPage();
-            boolean chromeBefore = activity.isChromeVisible();
 
             tap(activity, 0.5f, 0.5f);
-            assertFalse("a tap puts the scroll viewport back to fit", list.isZoomed());
-            assertEquals("and it does not toggle chrome", chromeBefore,
-                    activity.isChromeVisible());
+            assertTrue("a tap keeps the scroll viewport zoomed (tap-to-unzoom removed)",
+                    list.isZoomed());
             assertEquals("and it does not also turn the page", before,
                     activity.getCurrentPage());
         }
     }
 
     @Test
-    public void aTapOnAMagnifiedPagedViewFitsItAgain() throws Exception {
+    public void aTapOnAMagnifiedPagedViewKeepsItZoomed() throws Exception {
         Book book = TestSupport.install(app, "meditations.epub");
         try (ActivityScenario<ReaderActivity> scenario = open(book)) {
             ReaderActivity activity = TestSupport.currentActivity(scenario);
@@ -606,7 +604,8 @@ public class ReaderActivityTest {
             pinch(activity);
             assertTrue(page.isZoomed());
             tap(activity, 0.5f, 0.5f);
-            assertFalse("a tap on a magnified page fits it again", page.isZoomed());
+            assertTrue("a tap on a magnified page keeps it zoomed (tap-to-unzoom removed)",
+                    page.isZoomed());
             assertEquals("without turning the page", before, activity.getCurrentPage());
         }
     }
