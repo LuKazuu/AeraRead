@@ -95,7 +95,8 @@ public class PagedBook {
                 continue;
             }
             if (yy >= seg.y && yy <= seg.y + seg.height) {
-                int line = seg.layout.getLineForVertical(Math.round(yy - seg.y));
+                int line = seg.layout.getLineForVertical(
+                        seg.layout.getLineTop(seg.startLine) + Math.round(yy - seg.y));
                 line = Math.max(seg.startLine, Math.min(seg.endLine - 1, line));
                 return seg.block.charStart + seg.layout.getLineStart(line);
             }
@@ -124,6 +125,8 @@ public class PagedBook {
         public int global;
         public int startOffset;
         public int endOffset;
+        public int contentHeight;
+        public boolean lastInChapter;
         public final List<Segment> segments = new ArrayList<>();
     }
 

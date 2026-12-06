@@ -88,4 +88,31 @@ public class PaginatorTest {
         PagedBook b = EpubPaginator.paginate(book, TextStyles.create(app, large), 900, 1500);
         assertTrue(b.totalPages > a.totalPages);
     }
+
+    @Test
+    public void midParagraphPageBreaksRecordExactContentHeightWithoutTrailingSlack()
+            throws Exception {
+        Application app = ApplicationProvider.getApplicationContext();
+        EpubBook book = parse("alice.epub");
+        PagedBook paged = EpubPaginator.paginate(book,
+                TextStyles.create(app, new ReaderPrefs(app)), 900, 1500);
+        int checkedMidParagraph = 0;
+        for (PagedBook.ChapterPages chapter : paged.chapters) {
+            for (int i = 0; i < chapter.pages.size(); i++) {
+                PagedBook.Page page = chapter.pages.get(i);
+                assertEquals(i == chapter.pages.size() - 1, page.lastInChapter);
+                assertTrue(page.contentHeight > 0);
+                assertTrue(page.contentHeight <= paged.height);
+                if (!page.lastInChapter && !page.segments.isEmpty()) {
+                    PagedBook.Segment lastSeg = page.segments.get(page.segments.size() - 1);
+                    if (!lastSeg.isImage() && lastSeg.endLine < lastSeg.layout.getLineCount()) {
+                        assertEquals("mid-paragraph break must end right at the last drawn line",
+                                lastSeg.y + lastSeg.height, page.contentHeight);
+                        checkedMidParagraph++;
+                    }
+                }
+            }
+        }
+        assertTrue("expected at least one mid-paragraph split", checkedMidParagraph > 0);
+    }
 }

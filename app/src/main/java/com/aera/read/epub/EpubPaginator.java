@@ -63,7 +63,7 @@ public final class EpubPaginator {
                 if (imgH > height) imgH = height;
                 int h = Math.round(imgH);
                 if (hasContent && y + h > height) {
-                    closePage(cur, block.charStart);
+                    closePage(cur, block.charStart, y);
                     pages.add(cur);
                     cur = new PagedBook.Page();
                     y = 0;
@@ -109,7 +109,7 @@ public final class EpubPaginator {
                     if (!hasContent) {
                         fit = 1; // single-line taller than page: keep it to guarantee progress
                     } else {
-                        closePage(cur, block.charStart + layout.getLineStart(line));
+                        closePage(cur, block.charStart + layout.getLineStart(line), y);
                         pages.add(cur);
                         cur = new PagedBook.Page();
                         y = 0;
@@ -132,7 +132,7 @@ public final class EpubPaginator {
                 y += seg.height + (line + fit == lineCount ? gapAfter : 0);
                 line += fit;
                 if (line < lineCount) {
-                    closePage(cur, block.charStart + layout.getLineStart(line));
+                    closePage(cur, block.charStart + layout.getLineStart(line), y);
                     pages.add(cur);
                     cur = new PagedBook.Page();
                     y = 0;
@@ -142,25 +142,30 @@ public final class EpubPaginator {
         }
 
         if (hasContent) {
-            closePage(cur, ch.charCount);
+            closePage(cur, ch.charCount, y);
             pages.add(cur);
         }
         if (pages.isEmpty()) {
             PagedBook.Page p = new PagedBook.Page();
             p.startOffset = 0;
             p.endOffset = ch.charCount;
+            p.contentHeight = 0;
+            p.lastInChapter = true;
             pages.add(p);
         } else {
             for (int i = 0; i < pages.size() - 1; i++) {
                 pages.get(i).endOffset = pages.get(i + 1).startOffset;
             }
-            pages.get(pages.size() - 1).endOffset = ch.charCount;
+            PagedBook.Page last = pages.get(pages.size() - 1);
+            last.endOffset = ch.charCount;
+            last.lastInChapter = true;
         }
         return cp;
     }
 
-    private static void closePage(PagedBook.Page page, int endOffset) {
+    private static void closePage(PagedBook.Page page, int endOffset, int contentHeight) {
         page.endOffset = endOffset;
+        page.contentHeight = Math.max(0, contentHeight);
         if (page.segments.isEmpty()) page.startOffset = Math.min(page.startOffset, endOffset);
     }
 

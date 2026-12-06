@@ -44,7 +44,7 @@ public class ReaderAdapter extends RecyclerView.Adapter<ReaderAdapter.Holder> {
         View item = session.createItemView(parent, scrollMode);
         int heightParam = !scrollMode
                 ? ViewGroup.LayoutParams.MATCH_PARENT
-                : (session.supportsTypography() ? itemHeight : ViewGroup.LayoutParams.WRAP_CONTENT);
+                : ViewGroup.LayoutParams.WRAP_CONTENT;
         item.setLayoutParams(new RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, heightParam));
         return new Holder(item);

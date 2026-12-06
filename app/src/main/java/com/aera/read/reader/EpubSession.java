@@ -132,13 +132,31 @@ public class EpubSession implements ReadingSession {
     }
 
     /**
-     * Converts a 0..1 reading fraction into a content-area y. Scroll mode starts content at 0
-     * (full-height items), pages mode starts at padTop (padded content area).
+     * Converts a 0..1 reading fraction into a content-area y. Scroll mode uses the page's exact
+     * scroll item height (no leftover page-break slack); pages mode subtracts padTop.
      */
-    private float contentY(float fraction, int frameHeight) {
-        float y = fraction * frameHeight;
-        if (!scrollLayout) y -= padTop;
-        return Math.max(0f, y);
+    private float contentY(int page, float fraction, int frameHeight) {
+        if (scrollLayout) {
+            return Math.max(0f, fraction * scrollPageHeight(page, frameW, frameHeight));
+        }
+        return Math.max(0f, fraction * frameHeight - padTop);
+    }
+
+    @Override
+    public int scrollPageHeight(int page, int frameWidth, int frameHeight) {
+        if (pages == null || pages.totalPages <= 0) return Math.max(1, frameHeight);
+        int clamped = Math.max(0, Math.min(pages.totalPages - 1, page));
+        return scrollHeightFor(pages.page(clamped), frameHeight);
+    }
+
+    private int scrollHeightFor(PagedBook.Page p, int fallbackHeight) {
+        if (p == null) return Math.max(1, fallbackHeight);
+        if (p.segments.isEmpty()) return 1;
+        int base = p.contentHeight > 0 ? p.contentHeight : Math.max(1, fallbackHeight);
+        if (p.lastInChapter) {
+            return Math.max(1, base + padTop + padBottom);
+        }
+        return base;
     }
 
     private void cacheStyle(ReaderPrefs p) {
@@ -228,7 +246,11 @@ public class EpubSession implements ReadingSession {
     public void bindItemView(View view, int page, int itemHeightPx, boolean scrollMode) {
         PageView pv = (PageView) view;
         if (pages != null && page >= 0 && page < pages.totalPages) {
-            pv.setData(pages, pages.page(page), theme, images);
+            PagedBook.Page p = pages.page(page);
+            if (scrollMode) {
+                pv.setScrollItemHeight(scrollHeightFor(p, itemHeightPx));
+            }
+            pv.setData(pages, p, theme, images);
         }
     }
 
@@ -256,7 +278,7 @@ public class EpubSession implements ReadingSession {
         } else {
             PagedBook.Page old = pages.page(currentPage);
             chapter = old.chapter;
-            offset = pages.offsetAt(currentPage, contentY(currentFraction, frameHeight));
+            offset = pages.offsetAt(currentPage, contentY(currentPage, currentFraction, frameHeight));
         }
 
         frameW = frameWidth;
@@ -283,7 +305,7 @@ public class EpubSession implements ReadingSession {
         if (pages == null) return;
         PagedBook.Page p = pages.page(page);
         anchorChapter = p.chapter;
-        anchorOffset = pages.offsetAt(page, contentY(fraction, frameHeight));
+        anchorOffset = pages.offsetAt(page, contentY(page, fraction, frameHeight));
         anchorPinned = true;
     }
 
@@ -317,7 +339,7 @@ public class EpubSession implements ReadingSession {
             offset = mappedOffset;
         }
         if (f > 0.001f) {
-            float y = contentY(f, frameHeight);
+            float y = contentY(index, f, frameHeight);
             offset = pages.offsetAt(index, y);
             offset = Math.max(p.startOffset,
                     Math.min(offset, Math.max(p.startOffset, p.endOffset - 1)));

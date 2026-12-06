@@ -106,6 +106,41 @@ public class EpubInlineFormattingAndGaijiTest {
     }
 
     @Test
+    public void descendantAndChildCssSelectorsDoNotLeakToUnrelatedElements() throws Exception {
+        String css = "div.dateline p { font-family: monospaced; }\n"
+                + "div.secret > p { display: none; }\n"
+                + "section.special span.tag { font-weight: bold; }\n";
+        String xhtml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n"
+                + "<head><link rel=\"stylesheet\" href=\"styles/book.css\"/></head>\n"
+                + "<body>"
+                + "<div class=\"galley-rw\"><section>"
+                + "<p>Normal body paragraph with <span class=\"tag\">plain</span> word.</p>"
+                + "</section></div>"
+                + "<div class=\"dateline\"><p>Dated entry</p></div>"
+                + "<div class=\"secret\"><p>Hidden direct child</p><div><p>Visible nested</p></div></div>"
+                + "<section class=\"special\"><p><span class=\"tag\">Bolded</span></p></section>"
+                + "</body></html>";
+
+        Map<String, byte[]> extra = new LinkedHashMap<>();
+        extra.put("OEBPS/styles/book.css", css.getBytes(StandardCharsets.UTF_8));
+        EpubBook book = openSyntheticEpub(xhtml, extra);
+
+        List<EpubBook.Block> blocks = book.chapters.get(0).blocks;
+        assertEquals(4, blocks.size());
+        assertEquals("Normal body paragraph must not inherit div.dateline p monospace",
+                0, styleAtWord(blocks.get(0), "Normal"));
+        assertEquals("span.tag outside section.special must not be bold",
+                0, styleAtWord(blocks.get(0), "plain"));
+        assertEquals("p inside div.dateline must get CODE/monospace",
+                EpubBook.InlineSpan.CODE, styleAtWord(blocks.get(1), "Dated"));
+        assertTrue("Nested p inside div.secret > div must stay visible",
+                blocks.get(2).text.contains("Visible nested"));
+        assertEquals("span.tag inside section.special must be bold",
+                EpubBook.InlineSpan.BOLD, styleAtWord(blocks.get(3), "Bolded"));
+    }
+
+    @Test
     public void nativeGraphicsRendersInlineStylesWithoutSaveLayerOrTightLineClipping()
             throws Exception {
         Application app = ApplicationProvider.getApplicationContext();

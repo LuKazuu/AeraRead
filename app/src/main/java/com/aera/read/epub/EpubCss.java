@@ -69,9 +69,11 @@ final class EpubCss {
     private final Map<String, Decl> byClass = new HashMap<>();
     private final Map<String, Decl> byTagClass = new HashMap<>();
     private final Map<String, Decl> byId = new HashMap<>();
+    private final Map<String, List<ComplexRule>> complexByTag = new HashMap<>();
 
     boolean isEmpty() {
-        return byTag.isEmpty() && byClass.isEmpty() && byTagClass.isEmpty() && byId.isEmpty();
+        return byTag.isEmpty() && byClass.isEmpty() && byTagClass.isEmpty()
+                && byId.isEmpty() && complexByTag.isEmpty();
     }
 
     void addSheet(EpubCss other) {
@@ -80,6 +82,14 @@ final class EpubCss {
         mergeMap(byClass, other.byClass);
         mergeMap(byTagClass, other.byTagClass);
         mergeMap(byId, other.byId);
+        for (Map.Entry<String, List<ComplexRule>> e : other.complexByTag.entrySet()) {
+            List<ComplexRule> dst = complexByTag.get(e.getKey());
+            if (dst == null) {
+                dst = new ArrayList<>(e.getValue().size());
+                complexByTag.put(e.getKey(), dst);
+            }
+            dst.addAll(e.getValue());
+        }
     }
 
     private static void mergeMap(Map<String, Decl> dst, Map<String, Decl> src) {
@@ -152,36 +162,174 @@ final class EpubCss {
 
     private void registerSelector(String sel, Decl decl) {
         if (sel.isEmpty()) return;
-        // Take the rightmost simple selector if descendant combinators are used (e.g. "p span.i")
-        int lastSpace = Math.max(sel.lastIndexOf(' '), sel.lastIndexOf('>'));
-        if (lastSpace >= 0) sel = sel.substring(lastSpace + 1).trim();
-        int pseudo = sel.indexOf(':');
-        if (pseudo >= 0) return; // ignore :hover, ::before, etc.
-        if (sel.isEmpty() || sel.indexOf('[') >= 0 || sel.indexOf('+') >= 0
-                || sel.indexOf('~') >= 0 || "*".equals(sel)) {
+        if (sel.indexOf(':') >= 0 || sel.indexOf('[') >= 0 || sel.indexOf('+') >= 0
+                || sel.indexOf('~') >= 0 || sel.indexOf('*') >= 0) {
             return;
         }
-        String lower = sel.toLowerCase(Locale.ROOT);
-        int hash = lower.indexOf('#');
-        if (hash >= 0) {
-            String id = sel.substring(hash + 1).trim();
-            int dot = id.indexOf('.');
-            if (dot >= 0) id = id.substring(0, dot);
-            if (!id.isEmpty()) putMerged(byId, id, decl);
-            return;
-        }
-        int dot = sel.indexOf('.');
-        if (dot == 0) {
-            String cls = sel.substring(1).trim();
-            if (!cls.isEmpty() && cls.indexOf('.') < 0) putMerged(byClass, cls, decl);
-        } else if (dot > 0) {
-            String tag = sel.substring(0, dot).trim().toLowerCase(Locale.ROOT);
-            String cls = sel.substring(dot + 1).trim();
-            if (!tag.isEmpty() && !cls.isEmpty() && cls.indexOf('.') < 0) {
-                putMerged(byTagClass, tag + "." + cls, decl);
+        List<SimpleSel> chain = parseSelectorChain(sel);
+        if (chain == null || chain.isEmpty()) return;
+        if (chain.size() == 1) {
+            SimpleSel s = chain.get(0);
+            if (s.id != null && s.tag == null && s.classes == null) {
+                putMerged(byId, s.id, decl);
+                return;
             }
-        } else {
-            putMerged(byTag, lower, decl);
+            if (s.id == null) {
+                if (s.classes == null && s.tag != null) {
+                    putMerged(byTag, s.tag, decl);
+                    return;
+                }
+                if (s.classes != null && s.classes.length == 1) {
+                    if (s.tag == null) {
+                        putMerged(byClass, s.classes[0], decl);
+                    } else {
+                        putMerged(byTagClass, s.tag + "." + s.classes[0], decl);
+                    }
+                    return;
+                }
+            }
+        }
+        SimpleSel[] arr = chain.toArray(new SimpleSel[0]);
+        String key = arr[arr.length - 1].tag;
+        if (key == null) key = "*";
+        List<ComplexRule> list = complexByTag.get(key);
+        if (list == null) {
+            list = new ArrayList<>(4);
+            complexByTag.put(key, list);
+        }
+        list.add(new ComplexRule(arr, decl));
+    }
+
+    private static List<SimpleSel> parseSelectorChain(String sel) {
+        List<SimpleSel> out = new ArrayList<>(2);
+        int n = sel.length();
+        int i = 0;
+        boolean nextDirectChild = false;
+        while (i < n) {
+            while (i < n && sel.charAt(i) <= ' ') i++;
+            if (i >= n) break;
+            if (sel.charAt(i) == '>') {
+                if (out.isEmpty() || nextDirectChild) return null;
+                nextDirectChild = true;
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < n && sel.charAt(i) > ' ' && sel.charAt(i) != '>') i++;
+            SimpleSel part = SimpleSel.parse(sel.substring(start, i), nextDirectChild);
+            if (part == null) return null;
+            out.add(part);
+            nextDirectChild = false;
+        }
+        return nextDirectChild ? null : out;
+    }
+
+    private static final class SimpleSel {
+        final String tag;
+        final String id;
+        final String[] classes;
+        final boolean directChild;
+
+        SimpleSel(String tag, String id, String[] classes, boolean directChild) {
+            this.tag = tag;
+            this.id = id;
+            this.classes = classes;
+            this.directChild = directChild;
+        }
+
+        static SimpleSel parse(String token, boolean directChild) {
+            if (token.isEmpty()) return null;
+            String tag = null;
+            String id = null;
+            List<String> classes = null;
+            int n = token.length();
+            int i = 0;
+            if (token.charAt(0) != '.' && token.charAt(0) != '#') {
+                int end = 0;
+                while (end < n && token.charAt(end) != '.' && token.charAt(end) != '#') end++;
+                tag = token.substring(0, end).toLowerCase(Locale.ROOT);
+                i = end;
+            }
+            while (i < n) {
+                char kind = token.charAt(i++);
+                int start = i;
+                while (i < n && token.charAt(i) != '.' && token.charAt(i) != '#') i++;
+                String name = token.substring(start, i);
+                if (name.isEmpty()) return null;
+                if (kind == '#') {
+                    id = name;
+                } else if (kind == '.') {
+                    if (classes == null) classes = new ArrayList<>(2);
+                    classes.add(name);
+                } else {
+                    return null;
+                }
+            }
+            if (tag == null && id == null && classes == null) return null;
+            return new SimpleSel(tag, id,
+                    classes == null ? null : classes.toArray(new String[0]), directChild);
+        }
+
+        boolean matches(Element el) {
+            if (tag != null && !tag.equals(el.normalName())) return false;
+            if (id != null && !id.equals(el.attr("id"))) return false;
+            if (classes != null) {
+                String clsAttr = el.attr("class");
+                if (clsAttr.isEmpty()) return false;
+                for (String req : classes) {
+                    if (!hasClassToken(clsAttr, req)) return false;
+                }
+            }
+            return true;
+        }
+
+        private static boolean hasClassToken(String attr, String token) {
+            int n = attr.length();
+            int tLen = token.length();
+            int i = 0;
+            while (i < n) {
+                while (i < n && attr.charAt(i) <= ' ') i++;
+                int start = i;
+                while (i < n && attr.charAt(i) > ' ') i++;
+                if (i - start == tLen && attr.regionMatches(start, token, 0, tLen)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static final class ComplexRule {
+        final SimpleSel[] chain;
+        final Decl decl;
+
+        ComplexRule(SimpleSel[] chain, Decl decl) {
+            this.chain = chain;
+            this.decl = decl;
+        }
+
+        boolean matches(Element el) {
+            int last = chain.length - 1;
+            if (!chain[last].matches(el)) return false;
+            return matchAncestor(el, last - 1, chain[last].directChild);
+        }
+
+        private boolean matchAncestor(Element el, int idx, boolean directChild) {
+            if (idx < 0) return true;
+            Element parent = el.parent();
+            if (directChild) {
+                return parent != null
+                        && chain[idx].matches(parent)
+                        && matchAncestor(parent, idx - 1, chain[idx].directChild);
+            }
+            while (parent != null) {
+                if (chain[idx].matches(parent)
+                        && matchAncestor(parent, idx - 1, chain[idx].directChild)) {
+                    return true;
+                }
+                parent = parent.parent();
+            }
+            return false;
         }
     }
 
@@ -219,6 +367,10 @@ final class EpubCss {
                     }
                 }
             }
+            if (!complexByTag.isEmpty()) {
+                out = applyComplexRules(complexByTag.get(tag), el, out);
+                out = applyComplexRules(complexByTag.get("*"), el, out);
+            }
             String id = el.attr("id");
             if (!id.isEmpty()) {
                 Decl idDecl = byId.get(id);
@@ -234,6 +386,17 @@ final class EpubCss {
             if (!inl.isEmpty()) {
                 if (out == null) out = inl;
                 else out.mergeFrom(inl);
+            }
+        }
+        return out;
+    }
+
+    private static Decl applyComplexRules(List<ComplexRule> rules, Element el, Decl out) {
+        if (rules == null) return out;
+        for (ComplexRule rule : rules) {
+            if (rule.matches(el)) {
+                if (out == null) out = new Decl();
+                out.mergeFrom(rule.decl);
             }
         }
         return out;

@@ -27,6 +27,8 @@ public class PageView extends View implements ZoomablePage, ZoomController.Host 
     private float externalZoom = 1f;
     private float tx;
     private float ty;
+    private final boolean parentScrolls;
+    private int scrollItemHeight = -1;
     private final ZoomController zoom;
     private ReaderTheme theme = ReaderTheme.LIGHT;
     private ImageStore images;
@@ -42,7 +44,30 @@ public class PageView extends View implements ZoomablePage, ZoomController.Host 
 
     public PageView(Context context, boolean parentScrolls) {
         super(context);
+        this.parentScrolls = parentScrolls;
         zoom = new ZoomController(this, this, parentScrolls, false);
+    }
+
+    public void setScrollItemHeight(int heightPx) {
+        int h = Math.max(1, heightPx);
+        if (scrollItemHeight != h) {
+            scrollItemHeight = h;
+            requestLayout();
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int w = MeasureSpec.getSize(widthMeasureSpec);
+        int hMode = MeasureSpec.getMode(heightMeasureSpec);
+        int hSize = MeasureSpec.getSize(heightMeasureSpec);
+        if (parentScrolls && hMode != MeasureSpec.EXACTLY && scrollItemHeight > 0) {
+            int desiredH = scrollItemHeight;
+            if (hMode == MeasureSpec.AT_MOST) desiredH = Math.min(desiredH, hSize);
+            setMeasuredDimension(w, desiredH);
+            return;
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     @Override

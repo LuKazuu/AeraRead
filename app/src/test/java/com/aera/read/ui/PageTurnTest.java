@@ -434,9 +434,21 @@ public class PageTurnTest {
                 });
                 advanceFrames(2);
             }
+            int frameW = activity.findViewById(R.id.content_frame).getWidth();
             int frameH = activity.findViewById(R.id.content_frame).getHeight();
+            int targetOffset = baseline + 8 * step;
+            int expectedPage = 0;
+            int accum = 0;
+            int total = activity.getSession().pageCount();
+            for (int p = 0; p < total; p++) {
+                int h = activity.getSession().scrollPageHeight(p, frameW, frameH);
+                if (targetOffset < accum + h || p == total - 1) {
+                    expectedPage = p;
+                    break;
+                }
+                accum += h;
+            }
             ref[0].close();
-            int expectedPage = (baseline + 8 * step) / frameH;
 
             ActivityScenario<ReaderActivity>[] ref2 = new ActivityScenario[1];
             try {
