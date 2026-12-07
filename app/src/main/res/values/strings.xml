@@ -2,6 +2,16 @@
 <resources>
     <string name="app_name">Aera Read</string>
     <string name="library">Library</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search title or author…</string>
+    <string name="clear_search">Clear search</string>
+    <string name="search_empty">No matching books</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_recent">Recently added</string>
+    <string name="sort_title_asc">Title (A–Z)</string>
+    <string name="sort_title_desc">Title (Z–A)</string>
+    <string name="sort_author">Author (A–Z)</string>
+    <string name="sort_progress">Reading progress</string>
     <string name="add_folder">Add folder</string>
     <string name="folders">Folders</string>
     <string name="scan_now">Scan folders</string>

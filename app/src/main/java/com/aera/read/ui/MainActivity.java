@@ -5,10 +5,15 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -36,9 +41,18 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
     private RecyclerView grid;
     private LibraryAdapter adapter;
+    private View headerBar;
+    private View searchBarContainer;
+    private EditText searchInput;
+    private View btnSearchClear;
     private View emptyState;
+    private View searchEmpty;
+    private View btnSearch;
+    private View btnSort;
     private View btnScan;
     private View btnFolders;
+    private boolean searchActive;
+    private String searchQuery = "";
     private ActivityResultLauncher<Uri> folderPicker;
     private final ExecutorService bg = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "aera-scan");
@@ -60,12 +74,31 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         setContentView(R.layout.activity_main);
 
         View root = findViewById(R.id.root);
-        View headerBar = findViewById(R.id.header_bar);
+        headerBar = findViewById(R.id.header_bar);
+        searchBarContainer = findViewById(R.id.search_bar_container);
+        searchInput = findViewById(R.id.search_input);
+        btnSearchClear = findViewById(R.id.btn_search_clear);
         grid = findViewById(R.id.grid);
         emptyState = findViewById(R.id.empty_state);
+        searchEmpty = findViewById(R.id.search_empty);
+        btnSearch = findViewById(R.id.btn_search);
+        btnSort = findViewById(R.id.btn_sort);
         btnScan = findViewById(R.id.btn_scan);
         btnFolders = findViewById(R.id.btn_folders);
-        setupInsets(root, headerBar);
+        setupInsets(root, headerBar, searchBarContainer);
+        setupSearch();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (searchActive) {
+                    closeSearch();
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
 
         adapter = new LibraryAdapter(this);
 
@@ -77,6 +110,8 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
         View.OnClickListener addFolder = v -> pickFolder();
         findViewById(R.id.empty_add).setOnClickListener(addFolder);
+        btnSearch.setOnClickListener(v -> openSearch());
+        btnSort.setOnClickListener(v -> openSortSheet());
         btnScan.setOnClickListener(v -> scan(true));
         btnFolders.setOnClickListener(v -> manageFolders());
         updateHeader();
@@ -85,11 +120,99 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
                 this::onFolderPicked);
     }
 
-    private void setupInsets(View root, View headerBar) {
+    private void setupSearch() {
+        findViewById(R.id.btn_search_back).setOnClickListener(v -> closeSearch());
+        btnSearchClear.setOnClickListener(v -> {
+            searchInput.setText("");
+            searchInput.requestFocus();
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                searchQuery = s == null ? "" : s.toString();
+                btnSearchClear.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                refresh();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+    }
+
+    void openSearch() {
+        if (searchActive) return;
+        searchActive = true;
+        headerBar.setVisibility(View.GONE);
+        searchBarContainer.setVisibility(View.VISIBLE);
+        searchInput.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT);
+        }
+    }
+
+    void closeSearch() {
+        if (!searchActive) return;
+        searchActive = false;
+        searchQuery = "";
+        searchInput.setText("");
+        searchInput.clearFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+        }
+        searchBarContainer.setVisibility(View.GONE);
+        headerBar.setVisibility(View.VISIBLE);
+        refresh();
+    }
+
+    void openSortSheet() {
+        BottomSheetDialog dialog = Ui.createSheet(this, R.layout.sheet_sort, 12);
+        String current = Library.sortOrder(this);
+        int activeColor = Ui.colorAttr(this, androidx.appcompat.R.attr.colorPrimary);
+        bindSortRow(dialog, R.id.row_sort_recent, R.id.label_sort_recent, R.id.check_sort_recent,
+                Library.SORT_RECENT, current, activeColor);
+        bindSortRow(dialog, R.id.row_sort_title_asc, R.id.label_sort_title_asc,
+                R.id.check_sort_title_asc, Library.SORT_TITLE_ASC, current, activeColor);
+        bindSortRow(dialog, R.id.row_sort_title_desc, R.id.label_sort_title_desc,
+                R.id.check_sort_title_desc, Library.SORT_TITLE_DESC, current, activeColor);
+        bindSortRow(dialog, R.id.row_sort_author, R.id.label_sort_author, R.id.check_sort_author,
+                Library.SORT_AUTHOR_ASC, current, activeColor);
+        bindSortRow(dialog, R.id.row_sort_progress, R.id.label_sort_progress,
+                R.id.check_sort_progress, Library.SORT_PROGRESS_DESC, current, activeColor);
+        dialog.show();
+    }
+
+    private void bindSortRow(BottomSheetDialog dialog, int rowId, int labelId, int checkId,
+                             String sortKey, String current, int activeColor) {
+        View row = dialog.findViewById(rowId);
+        TextView label = dialog.findViewById(labelId);
+        View check = dialog.findViewById(checkId);
+        boolean selected = sortKey.equals(current);
+        if (check != null) check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+        if (label != null && selected) label.setTextColor(activeColor);
+        if (row != null) {
+            row.setOnClickListener(v -> {
+                Library.setSortOrder(this, sortKey);
+                dialog.dismiss();
+                refresh();
+            });
+        }
+    }
+
+    private void setupInsets(View root, View headerBar, View searchContainer) {
         final int padH = Ui.dp(this, 20);
         final int headerEnd = Ui.dp(this, 8);
         final int headerTop = Ui.dp(this, 16);
         final int headerBot = Ui.dp(this, 2);
+        final int searchPadH = Ui.dp(this, 16);
+        final int searchTop = Ui.dp(this, 14);
+        final int searchBot = Ui.dp(this, 4);
         final int gridTop = Ui.dp(this, 14);
         final int gridBot = Ui.dp(this, 96);
         final int emptyPad = Ui.dp(this, 40);
@@ -100,8 +223,12 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             headerBar.setPadding(padH + safe.left, headerTop + safe.top,
                     headerEnd + safe.right, headerBot);
+            searchContainer.setPadding(searchPadH + safe.left, searchTop + safe.top,
+                    searchPadH + safe.right, searchBot);
             grid.setPadding(padH + safe.left, gridTop, padH + safe.right, gridBot + safe.bottom);
             emptyState.setPadding(emptyPad + safe.left, 0,
+                    emptyPad + safe.right, emptyBot + safe.bottom);
+            searchEmpty.setPadding(emptyPad + safe.left, 0,
                     emptyPad + safe.right, emptyBot + safe.bottom);
             return insets;
         });
@@ -118,21 +245,41 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
     }
 
     private void refresh() {
-        List<Book> books = Library.books(this);
-        adapter.submit(books);
-        boolean empty = books.isEmpty();
-        grid.setVisibility(empty ? View.GONE : View.VISIBLE);
-        emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        List<Book> allBooks = Library.books(this);
+        if (allBooks.isEmpty()) {
+            if (searchActive) {
+                searchActive = false;
+                searchQuery = "";
+                searchInput.setText("");
+                searchBarContainer.setVisibility(View.GONE);
+                headerBar.setVisibility(View.VISIBLE);
+            }
+            adapter.submit(allBooks);
+            grid.setVisibility(View.GONE);
+            emptyState.setVisibility(View.VISIBLE);
+            searchEmpty.setVisibility(View.GONE);
+            updateHeader();
+            return;
+        }
+        List<Book> visible = Library.filterAndSort(allBooks, searchQuery, Library.sortOrder(this));
+        adapter.submit(visible);
+        boolean noMatch = visible.isEmpty();
+        grid.setVisibility(noMatch ? View.GONE : View.VISIBLE);
+        emptyState.setVisibility(View.GONE);
+        searchEmpty.setVisibility(noMatch ? View.VISIBLE : View.GONE);
         updateHeader();
     }
 
     // The folder & refresh actions have nothing to act on until a folder grant
     // exists, so hide them on a brand-new library and reveal them once one is
-    // added. The empty state's own add button is the only way in from a clean start.
+    // added. Search & sort appear once books exist.
     private void updateHeader() {
-        int vis = Library.folders(this).isEmpty() ? View.GONE : View.VISIBLE;
-        btnScan.setVisibility(vis);
-        btnFolders.setVisibility(vis);
+        int folderVis = Library.folders(this).isEmpty() ? View.GONE : View.VISIBLE;
+        int bookVis = Library.books(this).isEmpty() ? View.GONE : View.VISIBLE;
+        btnSearch.setVisibility(bookVis);
+        btnSort.setVisibility(bookVis);
+        btnScan.setVisibility(folderVis);
+        btnFolders.setVisibility(folderVis);
     }
 
     void pickFolder() {

@@ -11,9 +11,11 @@ import org.json.JSONArray;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -23,6 +25,13 @@ public final class Library {
     private static final String PREFS = "aera_library";
     private static final String KEY_BOOKS = "books";
     private static final String KEY_FOLDERS = "folders";
+    private static final String KEY_SORT = "sort_order";
+
+    public static final String SORT_RECENT = "recent";
+    public static final String SORT_TITLE_ASC = "title_asc";
+    public static final String SORT_TITLE_DESC = "title_desc";
+    public static final String SORT_AUTHOR_ASC = "author_asc";
+    public static final String SORT_PROGRESS_DESC = "progress_desc";
 
     private static final Object LOCK = new Object();
     private static String cachedBooksRaw;
@@ -45,6 +54,82 @@ public final class Library {
 
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    // ---------------------------------------------------------------- sort & search
+
+    public static String sortOrder(Context c) {
+        return normalizeSort(sp(c).getString(KEY_SORT, SORT_RECENT));
+    }
+
+    public static void setSortOrder(Context c, String order) {
+        sp(c).edit().putString(KEY_SORT, normalizeSort(order)).apply();
+    }
+
+    public static String normalizeSort(String order) {
+        if (SORT_TITLE_ASC.equals(order)) return SORT_TITLE_ASC;
+        if (SORT_TITLE_DESC.equals(order)) return SORT_TITLE_DESC;
+        if (SORT_AUTHOR_ASC.equals(order)) return SORT_AUTHOR_ASC;
+        if (SORT_PROGRESS_DESC.equals(order)) return SORT_PROGRESS_DESC;
+        return SORT_RECENT;
+    }
+
+    public static List<Book> filterAndSort(List<Book> books, String query, String order) {
+        List<Book> out = new ArrayList<>(books.size());
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) {
+            out.addAll(books);
+        } else {
+            for (Book b : books) {
+                String title = b.title == null ? "" : b.title.toLowerCase(Locale.ROOT);
+                String author = b.author == null ? "" : b.author.toLowerCase(Locale.ROOT);
+                if (title.contains(q) || author.contains(q)) {
+                    out.add(b);
+                }
+            }
+        }
+        String norm = normalizeSort(order);
+        switch (norm) {
+            case SORT_TITLE_ASC:
+                out.sort(Comparator.comparing(Library::safeTitle));
+                break;
+            case SORT_TITLE_DESC:
+                out.sort(Comparator.comparing(Library::safeTitle).reversed());
+                break;
+            case SORT_AUTHOR_ASC:
+                out.sort((a, b) -> {
+                    String aa = safeAuthor(a);
+                    String ba = safeAuthor(b);
+                    if (aa.isEmpty() != ba.isEmpty()) return aa.isEmpty() ? 1 : -1;
+                    int cmp = aa.compareTo(ba);
+                    return cmp != 0 ? cmp : safeTitle(a).compareTo(safeTitle(b));
+                });
+                break;
+            case SORT_PROGRESS_DESC:
+                out.sort((a, b) -> {
+                    int cmp = Float.compare(b.progress, a.progress);
+                    return cmp != 0 ? cmp : safeTitle(a).compareTo(safeTitle(b));
+                });
+                break;
+            case SORT_RECENT:
+            default:
+                out.sort((a, b) -> {
+                    int cmp = Long.compare(b.addedAt, a.addedAt);
+                    if (cmp != 0) return cmp;
+                    cmp = Long.compare(b.lastModified, a.lastModified);
+                    return cmp != 0 ? cmp : safeTitle(a).compareTo(safeTitle(b));
+                });
+                break;
+        }
+        return out;
+    }
+
+    private static String safeTitle(Book b) {
+        return b == null || b.title == null ? "" : b.title.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String safeAuthor(Book b) {
+        return b == null || b.author == null ? "" : b.author.trim().toLowerCase(Locale.ROOT);
     }
 
     // ---------------------------------------------------------------- folders
