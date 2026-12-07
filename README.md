@@ -10,7 +10,7 @@ trimming and hardware-accelerated full-page theming.
 **Library**
 - Point the app at one or more folders; it scans them and lists every EPUB and PDF
 - Books are read in place via lock-free positional `FileChannel` (`pread`) I/O — nothing is copied, imported or duplicated
-- Responsive edge-to-edge grid with `3:4` cover art and reading progress, rescan, remove, and folder management
+- Responsive edge-to-edge grid with `3:4` cover art and reading progress, rescan, folder management, and long-press book actions (full untruncated title and permanent file deletion from device storage)
 - Consistent card geometry; documents without an author display "No author"
 
 **EPUB Reading Engine**
@@ -52,13 +52,13 @@ Requires JDK 17+ (JDK 21 recommended) and Android SDK (`platforms;android-37.0`,
 
 ```bash
 bash build.sh                 # interactive menu: 1) APK only  2) Release (build + tag)
-bash build.sh apk             # compile signed R8-optimized AeraRead-1.2.2.apk
-bash build.sh release v1.2.2   # compile APK and create git release tag
+bash build.sh apk             # compile signed R8-optimized AeraRead-1.2.3.apk
+bash build.sh release v1.2.3   # compile APK and create git release tag
 bash build.sh test            # run Robolectric Native Graphics test suite
 bash build.sh lint            # run Android lint
 bash build.sh clean           # delete build outputs
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) runs manually via `workflow_dispatch`:
-- **Actions only** — compiles `AeraRead-1.2.2.apk` and uploads it as a workflow artifact.
-- **Release** — compiles `AeraRead-1.2.2.apk`, uploads the workflow artifact, tags the commit, and publishes a GitHub Release.
+- **Actions only** — compiles `AeraRead-1.2.3.apk` and uploads it as a workflow artifact.
+- **Release** — compiles `AeraRead-1.2.3.apk`, uploads the workflow artifact, tags the commit, and publishes a GitHub Release.
