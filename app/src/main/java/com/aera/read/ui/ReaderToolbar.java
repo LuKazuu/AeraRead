@@ -20,6 +20,15 @@ import com.google.android.material.appbar.MaterialToolbar;
  */
 public class ReaderToolbar extends MaterialToolbar {
 
+    private static final long MARQUEE_START_DELAY_MS = 1000L;
+
+    private final Runnable startMarquee = () -> {
+        TextView title = findTitleView();
+        if (title != null && getVisibility() == View.VISIBLE && isAttachedToWindow()) {
+            title.setSelected(true);
+        }
+    };
+
     public ReaderToolbar(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
     }
@@ -28,15 +37,23 @@ public class ReaderToolbar extends MaterialToolbar {
     public void setTitle(CharSequence title) {
         super.setTitle(title);
         configureTitleMarquee();
+        scheduleMarquee();
     }
 
     @Override
     protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
-        TextView title = findTitleView();
-        if (title != null) {
-            title.setSelected(visibility == View.VISIBLE);
+        if (visibility == View.VISIBLE) {
+            scheduleMarquee();
+        } else {
+            stopMarquee();
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        stopMarquee();
+        super.onDetachedFromWindow();
     }
 
     private TextView findTitleView() {
@@ -60,8 +77,20 @@ public class ReaderToolbar extends MaterialToolbar {
             title.setHorizontalFadingEdgeEnabled(true);
             title.setFadingEdgeLength(Ui.dp(getContext(), 16));
         }
-        if (getVisibility() == View.VISIBLE && !title.isSelected()) {
-            title.setSelected(true);
+    }
+
+    private void scheduleMarquee() {
+        stopMarquee();
+        if (getVisibility() == View.VISIBLE) {
+            postDelayed(startMarquee, MARQUEE_START_DELAY_MS);
+        }
+    }
+
+    private void stopMarquee() {
+        removeCallbacks(startMarquee);
+        TextView title = findTitleView();
+        if (title != null && title.isSelected()) {
+            title.setSelected(false);
         }
     }
 
