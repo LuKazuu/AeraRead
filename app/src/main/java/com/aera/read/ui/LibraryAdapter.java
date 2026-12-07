@@ -75,11 +75,7 @@ public class LibraryAdapter extends RecyclerView.Adapter<LibraryAdapter.Holder> 
         holder.author.setVisibility(View.VISIBLE);
         holder.progress.setProgressCompat(Math.round(book.progress * 100), false);
         holder.cover.setImageBitmap(coverFor(book));
-        holder.card.setOnClickListener(v -> listener.onOpen(book));
-        holder.card.setOnLongClickListener(v -> {
-            listener.onOptions(book);
-            return true;
-        });
+        holder.card.setOnClickListener(v -> listener.onOptions(book));
     }
 
     private Bitmap coverFor(Book book) {
