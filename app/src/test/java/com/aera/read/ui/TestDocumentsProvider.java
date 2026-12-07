@@ -7,6 +7,7 @@ import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 
@@ -149,8 +150,23 @@ public class TestDocumentsProvider extends ContentProvider {
     }
 
     @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        if ("android:deleteDocument".equals(method) && extras != null) {
+            Uri uri = extras.getParcelable("uri");
+            if (uri != null && delete(uri, null, null) > 0) {
+                return new Bundle();
+            }
+            throw new IllegalStateException("Failed to delete " + uri);
+        }
+        return super.call(method, arg, extras);
+    }
+
+    @Override
     public int delete(Uri uri, String selection, String[] selectionArgs) {
-        return 0;
+        List<String> segments = uri.getPathSegments();
+        if (segments.size() < 4) return 0;
+        File file = resolve(docId(segments, segments.size()));
+        return file.exists() && file.delete() ? 1 : 0;
     }
 
     @Override

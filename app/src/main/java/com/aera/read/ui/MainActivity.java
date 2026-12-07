@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.aera.read.R;
 import com.aera.read.data.Book;
 import com.aera.read.data.Library;
+import com.aera.read.io.BookFiles;
 import com.aera.read.util.Ui;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -146,8 +147,14 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         if (treeUri == null) return;
         try {
             getContentResolver().takePersistableUriPermission(treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) {
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception e) {
+            try {
+                getContentResolver().takePersistableUriPermission(treeUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {
+            }
         }
         Library.addFolder(this, treeUri.toString());
         updateHeader();
@@ -283,11 +290,17 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
                 .setTitle(R.string.remove_title)
                 .setMessage(getString(R.string.remove_body, book.title))
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.remove, (d, w) -> {
-                    Library.remove(this, book.id());
-                    refresh();
-                })
+                .setPositiveButton(R.string.remove, (d, w) -> deleteBook(book))
                 .show();
+    }
+
+    private void deleteBook(Book book) {
+        if (BookFiles.delete(this, book)) {
+            Library.remove(this, book.id());
+            refresh();
+        } else {
+            Toast.makeText(this, R.string.delete_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override

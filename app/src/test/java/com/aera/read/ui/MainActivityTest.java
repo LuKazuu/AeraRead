@@ -228,6 +228,9 @@ public class MainActivityTest {
             TextView title = sheet.findViewById(R.id.actions_title);
             assertNotNull(title);
             assertEquals(book.title, title.getText().toString());
+            assertNull("sheet title must not truncate", title.getEllipsize());
+            assertEquals("sheet title must allow unlimited lines",
+                    Integer.MAX_VALUE, title.getMaxLines());
 
             sheet.findViewById(R.id.row_remove).performClick();
             TestSupport.idle();
@@ -238,6 +241,8 @@ public class MainActivityTest {
             TestSupport.idle();
             assertTrue(Library.books(app).isEmpty());
             assertNull(Library.byId(app, book.id()));
+            assertFalse("deleting a book must also delete the underlying file",
+                    new File(root, "meditations.epub").exists());
         }
     }
 

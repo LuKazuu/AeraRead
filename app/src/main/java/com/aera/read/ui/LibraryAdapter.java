@@ -5,7 +5,6 @@ import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -81,7 +80,6 @@ public class LibraryAdapter extends RecyclerView.Adapter<LibraryAdapter.Holder> 
             listener.onOptions(book);
             return true;
         });
-        holder.more.setOnClickListener(v -> listener.onOptions(book));
     }
 
     private Bitmap coverFor(Book book) {
@@ -105,7 +103,6 @@ public class LibraryAdapter extends RecyclerView.Adapter<LibraryAdapter.Holder> 
         final TextView title;
         final TextView author;
         final LinearProgressIndicator progress;
-        final ImageButton more;
 
         Holder(@NonNull View view) {
             super(view);
@@ -114,7 +111,6 @@ public class LibraryAdapter extends RecyclerView.Adapter<LibraryAdapter.Holder> 
             title = view.findViewById(R.id.title);
             author = view.findViewById(R.id.author);
             progress = view.findViewById(R.id.progress);
-            more = view.findViewById(R.id.more);
         }
     }
 }

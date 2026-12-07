@@ -44,9 +44,10 @@
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="open">Open</string>
-    <string name="remove">Remove</string>
-    <string name="remove_title">Remove from library?</string>
-    <string name="remove_body">“%1$s” will be removed from your library. The file stays on your device.</string>
+    <string name="remove">Delete</string>
+    <string name="remove_title">Delete book?</string>
+    <string name="remove_body">“%1$s” will be permanently deleted from your device.</string>
+    <string name="delete_failed">Couldn’t delete file. Remove and re-add the folder to allow deleting files.</string>
     <string name="cancel">Cancel</string>
     <string name="open_failed">Couldn’t open this book</string>
     <string name="back">Back</string>

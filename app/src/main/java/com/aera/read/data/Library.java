@@ -71,7 +71,9 @@ public final class Library {
         if (treeUri == null) return;
         try {
             c.getContentResolver().releasePersistableUriPermission(
-                    Uri.parse(treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Uri.parse(treeUri),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (Exception ignored) {
         }
         List<String> all = folders(c);

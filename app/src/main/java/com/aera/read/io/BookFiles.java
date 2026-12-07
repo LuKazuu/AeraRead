@@ -3,6 +3,7 @@ package com.aera.read.io;
 import android.content.Context;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 
 import com.aera.read.data.Book;
 
@@ -63,6 +64,39 @@ public final class BookFiles {
         ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(uri, "r");
         if (pfd == null) throw new FileNotFoundException(uriString);
         return pfd;
+    }
+
+    /**
+     * Permanently deletes the underlying book file from storage.
+     * Supports {@code file://} URIs and Storage Access Framework {@code content://} document URIs.
+     * Returns {@code true} if the file was deleted or is already absent.
+     */
+    public static boolean delete(Context ctx, Book book) {
+        return book != null && delete(ctx, book.uri);
+    }
+
+    public static boolean delete(Context ctx, String uriString) {
+        if (uriString == null || uriString.isEmpty()) return false;
+        Uri uri = Uri.parse(uriString);
+        if ("file".equals(uri.getScheme())) {
+            String path = uri.getPath();
+            if (path == null) return false;
+            File file = new File(path);
+            return !file.exists() || file.delete();
+        }
+        try {
+            if (DocumentsContract.deleteDocument(ctx.getContentResolver(), uri)) {
+                return true;
+            }
+        } catch (FileNotFoundException e) {
+            return true;
+        } catch (Exception ignored) {
+        }
+        try {
+            return ctx.getContentResolver().delete(uri, null, null) > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public static String extensionOf(String name) {
