@@ -1,23 +1,68 @@
 package com.aera.read.ui;
 
 import android.content.Context;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.View;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.aera.read.util.Ui;
 import com.google.android.material.appbar.MaterialToolbar;
 
 /**
- * Toolbar that puts its title on the icon line. AppCompat places a toolbar without a
- * subtitle a few pixels above the action icons; the correction is applied inside
- * {@link #onLayout} so the title is never drawn once at the wrong height and then moved.
+ * Toolbar that puts its title on the icon line and smoothly marquees (running text) long titles
+ * instead of truncating them. AppCompat places a toolbar without a subtitle a few pixels above
+ * the action icons; the correction is applied inside {@link #onLayout} so the title is never
+ * drawn once at the wrong height and then moved.
  */
 public class ReaderToolbar extends MaterialToolbar {
 
     public ReaderToolbar(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    @Override
+    public void setTitle(CharSequence title) {
+        super.setTitle(title);
+        configureTitleMarquee();
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        TextView title = findTitleView();
+        if (title != null) {
+            title.setSelected(visibility == View.VISIBLE);
+        }
+    }
+
+    private TextView findTitleView() {
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof TextView) {
+                return (TextView) child;
+            }
+        }
+        return null;
+    }
+
+    private void configureTitleMarquee() {
+        TextView title = findTitleView();
+        if (title == null) return;
+        if (title.getEllipsize() != TextUtils.TruncateAt.MARQUEE) {
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+            title.setMarqueeRepeatLimit(-1);
+            title.setHorizontallyScrolling(true);
+            title.setHorizontalFadingEdgeEnabled(true);
+            title.setFadingEdgeLength(Ui.dp(getContext(), 16));
+        }
+        if (getVisibility() == View.VISIBLE && !title.isSelected()) {
+            title.setSelected(true);
+        }
     }
 
     @Override
