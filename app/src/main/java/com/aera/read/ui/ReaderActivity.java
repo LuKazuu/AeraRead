@@ -57,7 +57,7 @@ public class ReaderActivity extends AppCompatActivity {
 
     private static final long TAP_ANIM_NS = 180_000_000L;
     private static final long FIRST_FRAME_LEAD_NS = 16_000_000L;
-    private static final long PREVIEW_INTERVAL_MS = 90;
+    private static final long PREVIEW_INTERVAL_MS = 16;
 
     /**
      * Fraction of the viewport a single edge tap advances in Scroll mode.
@@ -96,6 +96,7 @@ public class ReaderActivity extends AppCompatActivity {
     private boolean layoutRunning;
     private boolean layoutPending;
     private boolean layoutPendingQuiet = true;
+    private boolean layoutPendingPreview = true;
     private boolean updatingSlider;
     private boolean sliderDragging;
 
@@ -814,6 +815,7 @@ public class ReaderActivity extends AppCompatActivity {
                 || !prefs.font.equals(laidFont))) {
             needsRelayout = true;
         }
+        boolean wasPreviewing = previewing;
         if (previewing) {
             previewing = false;
             previewQueued = false;
@@ -837,7 +839,11 @@ public class ReaderActivity extends AppCompatActivity {
         if (session == null) return;
 
         if (needsRelayout) {
-            relayoutAsync();
+            if (wasPreviewing) {
+                requestRelayout(true, false);
+            } else {
+                relayoutAsync();
+            }
             return;
         }
         if (wasScroll != scrollMode) {
@@ -889,19 +895,29 @@ public class ReaderActivity extends AppCompatActivity {
             if (!previewQueued) return;
             previewQueued = false;
             if (isFinishing() || isDestroyed()) return;
-            requestRelayout(true);
+            requestRelayout(true, true);
         }, delay);
     }
 
     private void relayoutAsync() {
-        requestRelayout(session != null && !session.supportsTypography());
+        requestRelayout(session != null && !session.supportsTypography(), false);
     }
 
     private void requestRelayout(boolean quiet) {
+        requestRelayout(quiet, false);
+    }
+
+    private void requestRelayout(boolean quiet, boolean preview) {
         if (isFinishing() || isDestroyed() || session == null) return;
         if (layoutRunning) {
+            if (!layoutPending) {
+                layoutPendingQuiet = quiet;
+                layoutPendingPreview = preview;
+            } else {
+                layoutPendingQuiet &= quiet;
+                layoutPendingPreview &= preview;
+            }
             layoutPending = true;
-            layoutPendingQuiet &= quiet;
             return;
         }
         layoutRunning = true;
@@ -915,7 +931,8 @@ public class ReaderActivity extends AppCompatActivity {
         final ReadingSession target = session;
         if (!quiet) showLoading(true);
         try {
-            bg.execute(() -> runRelayout(target, generation, nav, page, fraction, w, h, quiet));
+            bg.execute(() -> runRelayout(target, generation, nav, page, fraction, w, h,
+                    quiet, preview));
         } catch (RejectedExecutionException e) {
             layoutRunning = false;
             showLoading(false);
@@ -923,10 +940,12 @@ public class ReaderActivity extends AppCompatActivity {
     }
 
     private void runRelayout(ReadingSession target, int generation, int nav, int page,
-                             float fraction, int w, int h, boolean quiet) {
+                             float fraction, int w, int h, boolean quiet, boolean preview) {
         try {
             prefs = new ReaderPrefs(this);
-            int mapped = target.relayout(prefs, w, h, page, fraction);
+            int mapped = preview
+                    ? target.relayoutPreview(prefs, w, h, page, fraction)
+                    : target.relayout(prefs, w, h, page, fraction);
             runOnUiThread(() -> {
                 layoutRunning = false;
                 if (isFinishing() || isDestroyed()) return;
@@ -936,7 +955,7 @@ public class ReaderActivity extends AppCompatActivity {
                 }
                 if (nav != navTicks) {
                     session.clearAnchor();
-                    requestRelayout(quiet);
+                    requestRelayout(quiet, preview);
                     return;
                 }
                 flushAnimations();
@@ -949,7 +968,7 @@ public class ReaderActivity extends AppCompatActivity {
                     refreshAdapters();
                 }
                 float nextFraction = target.supportsTypography()
-                        ? 0f
+                        ? (scrollMode ? target.relayoutFraction() : 0f)
                         : Math.max(0f, Math.min(0.999f, fraction));
                 currentPage = clamp(mapped);
                 currentFraction = nextFraction;
@@ -957,11 +976,11 @@ public class ReaderActivity extends AppCompatActivity {
                 else setPagerPage(currentPage);
                 showLoading(false);
                 updateChrome();
-                if (releaseAnchor) {
+                if (releaseAnchor && !preview) {
                     releaseAnchor = false;
                     session.clearAnchor();
                 }
-                if (!previewing) persistPosition();
+                if (!previewing && !preview) persistPosition();
                 runPendingLayout();
             });
         } catch (Throwable t) {
@@ -978,8 +997,10 @@ public class ReaderActivity extends AppCompatActivity {
         if (!layoutPending) return;
         layoutPending = false;
         boolean quiet = layoutPendingQuiet;
+        boolean preview = layoutPendingPreview;
         layoutPendingQuiet = true;
-        requestRelayout(quiet);
+        layoutPendingPreview = true;
+        requestRelayout(quiet, preview);
     }
 
     private void applyTheme() {

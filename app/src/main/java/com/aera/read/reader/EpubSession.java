@@ -54,6 +54,8 @@ public class EpubSession implements ReadingSession {
     private int mappedChapter = -1;
     private int mappedOffset;
     private int mappedPage = -1;
+    private float mappedFraction;
+    private boolean previewLayout;
 
     private String cachedFont;
     private int cachedSize;
@@ -116,6 +118,7 @@ public class EpubSession implements ReadingSession {
         int w = Math.max(80, frameWidth - 2 * padH);
         int h = pageHeight(frameHeight);
         pages = EpubPaginator.paginate(epub, styles, w, h);
+        previewLayout = false;
     }
 
     private int contentHeight(int frameHeight) {
@@ -263,13 +266,29 @@ public class EpubSession implements ReadingSession {
     public boolean needsRelayout(ReaderPrefs p) {
         // Scroll mode paginates at the full frame height (no framing padding), pages mode at the
         // padded content height, so switching modes must re-paginate to stay consistent.
-        return !p.font.equals(cachedFont) || p.sizeSp != cachedSize || p.linePct != cachedLine
-                || p.isScroll() != scrollLayout;
+        return previewLayout || !p.font.equals(cachedFont) || p.sizeSp != cachedSize
+                || p.linePct != cachedLine || p.isScroll() != scrollLayout;
     }
 
     @Override
     public int relayout(ReaderPrefs p, int frameWidth, int frameHeight, int currentPage,
                         float currentFraction) {
+        return relayoutInternal(p, frameWidth, frameHeight, currentPage, currentFraction, false);
+    }
+
+    @Override
+    public int relayoutPreview(ReaderPrefs p, int frameWidth, int frameHeight, int currentPage,
+                               float currentFraction) {
+        return relayoutInternal(p, frameWidth, frameHeight, currentPage, currentFraction, true);
+    }
+
+    @Override
+    public float relayoutFraction() {
+        return scrollLayout ? mappedFraction : 0f;
+    }
+
+    private int relayoutInternal(ReaderPrefs p, int frameWidth, int frameHeight, int currentPage,
+                                 float currentFraction, boolean preview) {
         int chapter;
         int offset;
         if (anchorChapter >= 0) {
@@ -288,11 +307,24 @@ public class EpubSession implements ReadingSession {
         TextStyles styles = TextStyles.create(ctx, p);
         cacheStyle(p);
         int w = Math.max(80, frameWidth - 2 * padH);
-        pages = EpubPaginator.paginate(epub, styles, w, pageHeight(frameHeight));
+        int h = pageHeight(frameHeight);
+        pages = preview
+                ? EpubPaginator.paginatePreview(epub, styles, w, h, chapter, pages)
+                : EpubPaginator.paginate(epub, styles, w, h);
+        previewLayout = preview;
         // hold this spot for the next change, and never re-derive it from a moved page
         anchorChapter = chapter;
         anchorOffset = offset;
-        int mapped = pages.pageForAnchor(chapter, offset);
+        int mapped = scrollLayout
+                ? pages.pageIndex(chapter, offset)
+                : pages.pageForAnchor(chapter, offset);
+        if (scrollLayout) {
+            int itemH = scrollPageHeight(mapped, frameWidth, frameHeight);
+            float y = pages.yOfOffset(mapped, offset);
+            mappedFraction = itemH > 0 ? Math.max(0f, Math.min(0.999f, y / itemH)) : 0f;
+        } else {
+            mappedFraction = 0f;
+        }
         mappedChapter = chapter;
         mappedOffset = offset;
         mappedPage = mapped;

@@ -61,6 +61,17 @@ public interface ReadingSession extends AutoCloseable {
     int relayout(ReaderPrefs prefs, int frameWidth, int frameHeight, int currentPage,
                  float currentFraction);
 
+    /** Fast chapter-scoped relayout used while dragging typography sliders live. */
+    default int relayoutPreview(ReaderPrefs prefs, int frameWidth, int frameHeight, int currentPage,
+                                float currentFraction) {
+        return relayout(prefs, frameWidth, frameHeight, currentPage, currentFraction);
+    }
+
+    /** Exact 0..1 scroll fraction inside the page returned by the last relayout (scroll mode). */
+    default float relayoutFraction() {
+        return 0f;
+    }
+
     default void pinAnchor(int page, float fraction, int frameHeight) {
     }
 

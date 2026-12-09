@@ -1,5 +1,7 @@
 package com.aera.read.ui;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -405,7 +407,15 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         BottomSheetDialog dialog = new BottomSheetDialog(this);
         dialog.setContentView(R.layout.sheet_book_actions);
         TextView title = dialog.findViewById(R.id.actions_title);
-        if (title != null) title.setText(book.title);
+        if (title != null) {
+            title.setText(book.title);
+            title.setOnClickListener(v -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null && book.title != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("title", book.title));
+                }
+            });
+        }
         TextView sub = dialog.findViewById(R.id.actions_sub);
         if (sub != null) {
             String meta = (book.author == null || book.author.isEmpty())

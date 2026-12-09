@@ -106,6 +106,28 @@ public class PagedBook {
         return Math.max(p.startOffset, p.endOffset - 1);
     }
 
+    /** Exact content-area Y pixel of the line containing {@code offset} on {@code globalPage}. */
+    public float yOfOffset(int globalPage, int offset) {
+        Page p = page(globalPage);
+        if (offset <= p.startOffset || p.segments.isEmpty()) return 0f;
+        for (Segment seg : p.segments) {
+            if (seg.isImage()) {
+                if (seg.block != null && offset <= seg.block.charStart) return seg.y;
+                continue;
+            }
+            int local = offset - seg.block.charStart;
+            int segStartChar = seg.layout.getLineStart(seg.startLine);
+            int segEndChar = seg.layout.getLineEnd(seg.endLine - 1);
+            if (local <= segStartChar) return seg.y;
+            if (local < segEndChar) {
+                int line = seg.layout.getLineForOffset(local);
+                line = Math.max(seg.startLine, Math.min(seg.endLine - 1, line));
+                return seg.y + (seg.layout.getLineTop(line) - seg.layout.getLineTop(seg.startLine));
+            }
+        }
+        return Math.max(0f, p.contentHeight - 1);
+    }
+
     /** Relative position of an offset inside its page, 0..1. */
     public static float fractionOf(Page p, int offset) {
         int span = Math.max(1, p.endOffset - p.startOffset);

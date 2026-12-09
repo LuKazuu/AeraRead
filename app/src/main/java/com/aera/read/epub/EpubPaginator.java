@@ -45,6 +45,72 @@ public final class EpubPaginator {
         return out;
     }
 
+    /**
+     * Fast chapter-scoped pagination used during live slider dragging. Only chapters adjacent to
+     * {@code focusChapter} are re-measured; all other chapters reuse immutable segment lists from
+     * {@code previous} with freshly copied page metadata so drawing the previous snapshot stays
+     * thread-safe.
+     */
+    public static PagedBook paginatePreview(EpubBook book, TextStyles styles, int width, int height,
+                                            int focusChapter, PagedBook previous) {
+        if (previous == null || previous.chapters.size() != book.chapters.size()) {
+            return paginate(book, styles, width, height);
+        }
+        PagedBook out = new PagedBook();
+        out.source = book;
+        out.styles = styles;
+        out.width = Math.max(width, 80);
+        out.height = Math.max(height, 80);
+
+        int count = book.chapters.size();
+        int clamped = Math.max(0, Math.min(count - 1, focusChapter));
+        int from = Math.max(0, clamped - 1);
+        int to = Math.min(count - 1, clamped + 1);
+
+        SpanSet spans = new SpanSet(styles);
+        int global = 0;
+        for (int idx = 0; idx < count; idx++) {
+            EpubBook.Chapter ch = book.chapters.get(idx);
+            PagedBook.ChapterPages cp;
+            if (idx >= from && idx <= to) {
+                cp = paginateChapter(ch, styles, spans, out.width, out.height);
+            } else {
+                cp = shallowCopyChapter(previous.chapters.get(idx));
+            }
+            cp.chapter = ch;
+            cp.firstGlobal = global;
+            for (int i = 0; i < cp.pages.size(); i++) {
+                PagedBook.Page page = cp.pages.get(i);
+                page.chapter = ch.index;
+                page.chapterPage = i;
+                page.global = global + i;
+            }
+            global += cp.pages.size();
+            out.chapters.add(cp);
+        }
+        out.totalPages = Math.max(global, 1);
+        out.setChapterStarts();
+        return out;
+    }
+
+    private static PagedBook.ChapterPages shallowCopyChapter(PagedBook.ChapterPages src) {
+        PagedBook.ChapterPages copy = new PagedBook.ChapterPages();
+        copy.chapter = src.chapter;
+        for (PagedBook.Page p : src.pages) {
+            PagedBook.Page np = new PagedBook.Page();
+            np.chapter = p.chapter;
+            np.chapterPage = p.chapterPage;
+            np.global = p.global;
+            np.startOffset = p.startOffset;
+            np.endOffset = p.endOffset;
+            np.contentHeight = p.contentHeight;
+            np.lastInChapter = p.lastInChapter;
+            np.segments.addAll(p.segments);
+            copy.pages.add(np);
+        }
+        return copy;
+    }
+
     private static PagedBook.ChapterPages paginateChapter(EpubBook.Chapter ch, TextStyles st,
                                                           SpanSet spans, int width, int height) {
         PagedBook.ChapterPages cp = new PagedBook.ChapterPages();
