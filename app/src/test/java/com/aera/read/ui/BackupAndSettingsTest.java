@@ -23,7 +23,6 @@ import com.aera.read.data.Bookmark;
 import com.aera.read.data.Library;
 import com.aera.read.data.LibraryBackup;
 import com.aera.read.data.ReaderPrefs;
-import com.aera.read.util.Fonts;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import org.junit.After;
@@ -62,7 +61,7 @@ public class BackupAndSettingsTest {
     }
 
     @Test
-    public void exportAndRestoreDropsMissingBooksAndResetsFontToSystem() throws Exception {
+    public void exportAndRestoreOnlyTouchesMatchedBookProgressAndBookmarks() throws Exception {
         Book b1 = TestSupport.install(app, "meditations.epub");
         b1.chapter = 3;
         b1.offset = 420;
@@ -76,18 +75,9 @@ public class BackupAndSettingsTest {
 
         Library.saveBooks(app, Arrays.asList(b1, b2));
         Library.addBookmark(app, b1.id(), new Bookmark("Book IV", 3, 420, 0.25f, 12345L));
-        Library.setSortOrder(app, Library.SORT_TITLE_ASC);
-
-        ReaderPrefs p = new ReaderPrefs(app);
-        p.font = "lora";
-        p.sizeSp = 22;
-        p.linePct = 170;
-        p.theme = "sepia";
-        p.viewMode = "scroll";
-        p.save();
 
         String json = LibraryBackup.exportJson(app);
-        assertTrue("font must not be exported", !json.contains("lora"));
+        assertTrue("prefs must not be exported", !json.contains("\"prefs\""));
 
         // Simulate reinstall / new device with only Meditations present (different URI, same file)
         TestSupport.clearLibrary(app);
@@ -101,8 +91,9 @@ public class BackupAndSettingsTest {
         ReaderPrefs fresh = new ReaderPrefs(app);
         fresh.font = "inter";
         fresh.sizeSp = 16;
-        fresh.theme = "light";
+        fresh.theme = "night";
         fresh.save();
+        Library.setSortOrder(app, Library.SORT_TITLE_DESC);
 
         LibraryBackup.Plan plan = LibraryBackup.prepareRestore(app, json);
         assertEquals(1, plan.matched.size());
@@ -112,13 +103,12 @@ public class BackupAndSettingsTest {
 
         LibraryBackup.applyRestore(app, plan);
 
-        ReaderPrefs restored = new ReaderPrefs(app);
-        assertEquals(Fonts.SYSTEM, restored.font);
-        assertEquals(22, restored.sizeSp);
-        assertEquals(170, restored.linePct);
-        assertEquals("sepia", restored.theme);
-        assertEquals("scroll", restored.viewMode);
-        assertEquals(Library.SORT_TITLE_ASC, Library.sortOrder(app));
+        // Settings and sort order must remain untouched
+        ReaderPrefs after = new ReaderPrefs(app);
+        assertEquals("inter", after.font);
+        assertEquals(16, after.sizeSp);
+        assertEquals("night", after.theme);
+        assertEquals(Library.SORT_TITLE_DESC, Library.sortOrder(app));
 
         Book updated = Library.byId(app, localOnly.id());
         assertNotNull(updated);

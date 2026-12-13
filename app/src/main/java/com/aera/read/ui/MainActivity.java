@@ -342,8 +342,7 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
     void showRestoreConfirm(LibraryBackup.Plan plan) {
         StringBuilder msg = new StringBuilder();
-        msg.append(getString(R.string.restore_settings_note));
-        msg.append("\n\n").append(getString(R.string.restore_matched_header, plan.matched.size()));
+        msg.append(getString(R.string.restore_matched_header, plan.matched.size()));
         if (plan.matched.isEmpty()) {
             msg.append("\n- ").append(getString(R.string.restore_none));
         } else {
