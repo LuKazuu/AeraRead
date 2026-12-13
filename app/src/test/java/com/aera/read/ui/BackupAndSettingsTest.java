@@ -34,6 +34,8 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Arrays;
@@ -76,8 +78,15 @@ public class BackupAndSettingsTest {
         Library.saveBooks(app, Arrays.asList(b1, b2));
         Library.addBookmark(app, b1.id(), new Bookmark("Book IV", 3, 420, 0.25f, 12345L));
 
-        String json = LibraryBackup.exportJson(app);
-        assertTrue("prefs must not be exported", !json.contains("\"prefs\""));
+        String filename = LibraryBackup.defaultFilename();
+        assertTrue("filename format: " + filename,
+                filename.matches("^backup-\\d{4}-\\d{2}-\\d{2}-\\d{4}\\.aeraread$"));
+
+        ByteArrayOutputStream rawOut = new ByteArrayOutputStream();
+        LibraryBackup.writeBackup(app, rawOut);
+        byte[] gzBytes = rawOut.toByteArray();
+        assertTrue("GZIP magic header",
+                gzBytes.length > 10 && gzBytes[0] == (byte) 0x1f && gzBytes[1] == (byte) 0x8b);
 
         // Simulate reinstall / new device with only Meditations present (different URI, same file)
         TestSupport.clearLibrary(app);
@@ -95,7 +104,8 @@ public class BackupAndSettingsTest {
         fresh.save();
         Library.setSortOrder(app, Library.SORT_TITLE_DESC);
 
-        LibraryBackup.Plan plan = LibraryBackup.prepareRestore(app, json);
+        LibraryBackup.Plan plan = LibraryBackup.prepareRestore(app,
+                new ByteArrayInputStream(gzBytes));
         assertEquals(1, plan.matched.size());
         assertEquals(b1.title, plan.matched.get(0).title);
         assertEquals(1, plan.missing.size());

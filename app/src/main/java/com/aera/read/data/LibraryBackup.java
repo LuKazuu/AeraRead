@@ -6,20 +6,36 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 /**
- * Exports and restores per-book reading progress and bookmarks as a compact JSON file.
+ * Exports and restores per-book reading progress and bookmarks as a GZIP-compressed
+ * {@code .aeraread} backup file.
  */
 public final class LibraryBackup {
 
+    private static final String APP_ID = "aera-read";
     private static final int FORMAT_VERSION = 1;
 
     private LibraryBackup() {
+    }
+
+    public static String defaultFilename() {
+        String stamp = new SimpleDateFormat("HHmm-dd-MM-yyyy", Locale.US).format(new Date());
+        return "backup-" + stamp + ".aeraread";
     }
 
     public static final class MatchedBook {
@@ -48,6 +64,26 @@ public final class LibraryBackup {
         public final List<String> missing = new ArrayList<>();
     }
 
+    public static void writeBackup(Context ctx, OutputStream out) throws IOException, JSONException {
+        byte[] json = exportJson(ctx).getBytes(StandardCharsets.UTF_8);
+        try (GZIPOutputStream gz = new GZIPOutputStream(out)) {
+            gz.write(json);
+            gz.finish();
+        }
+    }
+
+    public static Plan prepareRestore(Context ctx, InputStream in) throws IOException, JSONException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try (GZIPInputStream gz = new GZIPInputStream(in)) {
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = gz.read(chunk)) > 0) {
+                buf.write(chunk, 0, n);
+            }
+        }
+        return prepareRestore(ctx, new String(buf.toByteArray(), StandardCharsets.UTF_8));
+    }
+
     public static String exportJson(Context ctx) throws JSONException {
         JSONArray booksArr = new JSONArray();
         for (Book b : Library.books(ctx)) {
@@ -73,13 +109,17 @@ public final class LibraryBackup {
         }
 
         JSONObject root = new JSONObject();
+        root.put("app", APP_ID);
         root.put("version", FORMAT_VERSION);
         root.put("books", booksArr);
-        return root.toString(2);
+        return root.toString();
     }
 
     public static Plan prepareRestore(Context ctx, String rawJson) throws JSONException {
         JSONObject root = new JSONObject(rawJson);
+        if (!APP_ID.equals(root.optString("app"))) {
+            throw new JSONException("Not an Aera Read backup");
+        }
         JSONArray booksArr = root.optJSONArray("books");
         if (booksArr == null) {
             throw new JSONException("Invalid backup file");

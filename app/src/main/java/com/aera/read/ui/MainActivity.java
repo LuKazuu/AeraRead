@@ -35,10 +35,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -128,7 +126,7 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         folderPicker = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),
                 this::onFolderPicked);
         backupCreator = registerForActivityResult(
-                new ActivityResultContracts.CreateDocument("application/json"),
+                new ActivityResultContracts.CreateDocument("application/octet-stream"),
                 this::onBackupDestinationPicked);
         backupOpener = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(),
@@ -306,18 +304,18 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
     }
 
     void onBackupRequested() {
-        backupCreator.launch("aera-backup.json");
+        backupCreator.launch(LibraryBackup.defaultFilename());
     }
 
     void onRestoreRequested() {
-        backupOpener.launch(new String[]{"application/json", "*/*"});
+        backupOpener.launch(new String[]{"*/*"});
     }
 
     private void onBackupDestinationPicked(Uri uri) {
         if (uri == null) return;
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new IllegalStateException("Cannot open output");
-            out.write(LibraryBackup.exportJson(this).getBytes(StandardCharsets.UTF_8));
+            LibraryBackup.writeBackup(this, out);
             Toast.makeText(this, R.string.backup_saved, Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, R.string.backup_failed, Toast.LENGTH_LONG).show();
@@ -328,12 +326,7 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
         if (uri == null) return;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IllegalStateException("Cannot open input");
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int n;
-            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
-            String json = new String(buf.toByteArray(), StandardCharsets.UTF_8);
-            LibraryBackup.Plan plan = LibraryBackup.prepareRestore(this, json);
+            LibraryBackup.Plan plan = LibraryBackup.prepareRestore(this, in);
             showRestoreConfirm(plan);
         } catch (Exception e) {
             Toast.makeText(this, R.string.restore_failed, Toast.LENGTH_LONG).show();
