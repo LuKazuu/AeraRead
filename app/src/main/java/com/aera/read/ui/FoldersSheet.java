@@ -50,6 +50,22 @@ public class FoldersSheet {
             activity.onPickFolderRequested();
         });
 
+        View backupRow = root.findViewById(R.id.row_backup);
+        if (backupRow != null) {
+            backupRow.setOnClickListener(v -> {
+                dialog.dismiss();
+                activity.onBackupRequested();
+            });
+        }
+
+        View restoreRow = root.findViewById(R.id.row_restore);
+        if (restoreRow != null) {
+            restoreRow.setOnClickListener(v -> {
+                dialog.dismiss();
+                activity.onRestoreRequested();
+            });
+        }
+
         reload(adapter, empty);
         dialog.show();
     }

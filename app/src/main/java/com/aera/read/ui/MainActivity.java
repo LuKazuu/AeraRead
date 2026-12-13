@@ -28,12 +28,17 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.aera.read.R;
 import com.aera.read.data.Book;
 import com.aera.read.data.Library;
+import com.aera.read.data.LibraryBackup;
 import com.aera.read.io.BookFiles;
 import com.aera.read.util.Ui;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -56,6 +61,8 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
     private boolean searchActive;
     private String searchQuery = "";
     private ActivityResultLauncher<Uri> folderPicker;
+    private ActivityResultLauncher<String> backupCreator;
+    private ActivityResultLauncher<String[]> backupOpener;
     private final ExecutorService bg = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "aera-scan");
         t.setDaemon(true);
@@ -120,6 +127,12 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
         folderPicker = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),
                 this::onFolderPicked);
+        backupCreator = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/json"),
+                this::onBackupDestinationPicked);
+        backupOpener = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(),
+                this::onRestoreSourcePicked);
     }
 
     private void setupSearch() {
@@ -290,6 +303,70 @@ public class MainActivity extends AppCompatActivity implements LibraryAdapter.Li
 
     void onPickFolderRequested() {
         pickFolder();
+    }
+
+    void onBackupRequested() {
+        backupCreator.launch("aera-backup.json");
+    }
+
+    void onRestoreRequested() {
+        backupOpener.launch(new String[]{"application/json", "*/*"});
+    }
+
+    private void onBackupDestinationPicked(Uri uri) {
+        if (uri == null) return;
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new IllegalStateException("Cannot open output");
+            out.write(LibraryBackup.exportJson(this).getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, R.string.backup_saved, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void onRestoreSourcePicked(Uri uri) {
+        if (uri == null) return;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IllegalStateException("Cannot open input");
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            String json = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+            LibraryBackup.Plan plan = LibraryBackup.prepareRestore(this, json);
+            showRestoreConfirm(plan);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.restore_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    void showRestoreConfirm(LibraryBackup.Plan plan) {
+        StringBuilder msg = new StringBuilder();
+        msg.append(getString(R.string.restore_settings_note));
+        msg.append("\n\n").append(getString(R.string.restore_matched_header, plan.matched.size()));
+        if (plan.matched.isEmpty()) {
+            msg.append("\n- ").append(getString(R.string.restore_none));
+        } else {
+            for (LibraryBackup.MatchedBook m : plan.matched) {
+                msg.append("\n- ").append(m.title);
+            }
+        }
+        if (!plan.missing.isEmpty()) {
+            msg.append("\n\n").append(getString(R.string.restore_missing_header, plan.missing.size()));
+            for (String title : plan.missing) {
+                msg.append("\n- ").append(title);
+            }
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.restore_title)
+                .setMessage(msg.toString())
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.restore_action, (d, w) -> {
+                    LibraryBackup.applyRestore(this, plan);
+                    refresh();
+                    Toast.makeText(this, R.string.restore_done, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     void onFolderPicked(Uri treeUri) {

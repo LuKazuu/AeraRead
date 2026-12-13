@@ -406,6 +406,10 @@ public final class Library {
         sp(c).edit().putString("bm_" + id, raw).apply();
     }
 
+    public static void replaceBookmarks(Context c, String id, List<Bookmark> marks) {
+        saveBookmarks(c, id, marks == null ? Collections.emptyList() : marks);
+    }
+
     public static void addBookmark(Context c, String id, Bookmark bm) {
         List<Bookmark> all = bookmarks(c, id);
         all.add(bm);
